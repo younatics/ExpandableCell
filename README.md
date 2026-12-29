@@ -1,7 +1,6 @@
 # ExpandableCell
 [![Swift Package Manager](https://img.shields.io/badge/Swift_Package_Manager-compatible-brightgreen.svg?style=flat)](Package.swift)
-[![CocoaPods](https://img.shields.io/cocoapods/v/ExpandableCell.svg?style=flat)](https://cocoapods.org/pods/ExpandableCell)
-![Platform](https://img.shields.io/badge/platform-iOS%2013.0%2B-blue.svg?style=flat)
+![Platform](https://img.shields.io/badge/platform-iOS%2015.0%2B-blue.svg?style=flat)
 [![Swift 6.0](https://img.shields.io/badge/Swift-6.0-orange.svg?style=flat)](https://developer.apple.com/swift/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE)
 [![Awesome](https://cdn.rawgit.com/sindresorhus/awesome/d7305f38d29fed78fa85652e3a63e154dd8e8829/media/badge.svg)](https://github.com/vsouza/awesome-ios)
@@ -119,7 +118,7 @@ Make protocols in `ExpandableDelegate` if you need or make pull request to me :)
 | `isSelectable()` | Make cell be selectable or not, regardless of tableView selectionStyle |
 
 ## Requirements
-`ExpandableCell` uses Swift 6 and requires iOS 15 or later. It supports Swift Package Manager with Swift tools 6 and CocoaPods with an iOS 15 deployment target.
+`ExpandableCell` uses Swift 6 and requires iOS 15 or later. Install it with Swift Package Manager.
 
 ## Installation
 
@@ -137,15 +136,6 @@ Or add it to your `Package.swift`:
 dependencies: [
     .package(url: "https://github.com/younatics/ExpandableCell.git", from: "2.0.0")
 ]
-```
-
-### CocoaPods
-
-ExpandableCell is available through [CocoaPods](http://cocoapods.org). To install
-it, simply add the following line to your Podfile:
-
-```ruby
-pod 'ExpandableCell', '2.0.0'
 ```
 
 ## References
