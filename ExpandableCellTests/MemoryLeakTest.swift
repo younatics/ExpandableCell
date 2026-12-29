@@ -124,6 +124,52 @@ class MemoryLeakTest: XCTestCase {
         XCTAssertFalse(before === after)
         XCTAssertTrue(after === delegate.lastExpandedCells.first)
     }
+
+    func testPlainDequeueSkipsTheCellsOfAnOpenRowThatScrolledAway() {
+        let (tableView, held, retained) = tableWithAnOpenRowScrolledAway()
+
+        for _ in 0..<4 {
+            let cell = tableView.dequeueReusableCell(withIdentifier: "expanded")
+            XCTAssertFalse(held.contains { $0 === cell })
+        }
+        withExtendedLifetime(retained) {}
+    }
+
+    func testIndexedDequeueSkipsTheCellsOfAnOpenRowThatScrolledAway() {
+        let (tableView, held, retained) = tableWithAnOpenRowScrolledAway()
+
+        let cell = tableView.dequeueReusableCell(withIdentifier: "expanded", for: IndexPath(row: 30, section: 0))
+
+        XCTAssertFalse(held.contains { $0 === cell })
+        withExtendedLifetime(retained) {}
+    }
+
+    /// A table whose first row is open, scrolled until that row's cells sit in the reuse queue.
+    private func tableWithAnOpenRowScrolledAway() -> (ExpandableTableView, held: [UITableViewCell], retained: [AnyObject]) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 200))
+        window.isHidden = false
+        let tableView = ExpandableTableView(frame: window.bounds)
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "expanded")
+        window.addSubview(tableView)
+        let delegate = StubExpandableDelegate()
+        delegate.rows = 40
+        delegate.expandedCount = 3
+        delegate.dequeuesExpandedCells = true
+        tableView.expandableDelegate = delegate
+        tableView.reloadData()
+        tableView.layoutIfNeeded()
+        tableView.tableView(tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+        tableView.layoutIfNeeded()
+        let held = (1...3).map { tableView.tableView(tableView, cellForRowAt: IndexPath(row: $0, section: 0)) }
+        // UIKit queues a cell for reuse only after the animation that inserted it has finished.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+
+        tableView.contentOffset.y = 1200
+        tableView.layoutIfNeeded()
+
+        XCTAssertFalse(tableView.visibleCells.contains(held[0]))
+        return (tableView, held, [window, delegate])
+    }
 }
 
 /// Minimal `ExpandableDelegate` conformance for tests. Only the required
@@ -139,6 +185,7 @@ private final class StubExpandableDelegate: NSObject, ExpandableDelegate {
     var opened = [IndexPath]()
     var closed = [IndexPath]()
     var lastExpandedCells = [UITableViewCell]()
+    var dequeuesExpandedCells = false
 
     func numberOfSections(in expandableTableView: ExpandableTableView) -> Int {
         1
@@ -162,7 +209,9 @@ private final class StubExpandableDelegate: NSObject, ExpandableDelegate {
 
     func expandableTableView(_ expandableTableView: ExpandableTableView, expandedCellsForRowAt indexPath: IndexPath) -> [UITableViewCell]? {
         guard expandedCount > 0 else { return nil }
-        lastExpandedCells = (0..<expandedCount).map { _ in UITableViewCell() }
+        lastExpandedCells = (0..<expandedCount).map { _ in
+            dequeuesExpandedCells ? expandableTableView.dequeueReusableCell(withIdentifier: "expanded")! : UITableViewCell()
+        }
         return lastExpandedCells
     }
 

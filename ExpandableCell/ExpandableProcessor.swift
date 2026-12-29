@@ -32,6 +32,13 @@ struct ExpandableData {
 class ExpandableProcessor {
     var expandableDatasPerSection = [Int: [ExpandableData]]()
     var willRemovedIndexPaths: [IndexPath]?
+
+    /// Whether the cell belongs to a row that is open now.
+    func holds(_ cell: UITableViewCell) -> Bool {
+        expandableDatasPerSection.values.contains { datas in
+            datas.contains { $0.expandedCells.contains { $0 === cell } }
+        }
+    }
     
     func insert(indexPath: IndexPath, expandedCells: [UITableViewCell], expandedHeights: [CGFloat], isExpandCellSelectable: Bool) -> Bool {
         var expandableDatas: [ExpandableData] = [ExpandableData]()

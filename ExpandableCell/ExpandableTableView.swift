@@ -24,6 +24,16 @@ open class ExpandableTableView: UITableView {
         }
     }
     
+    /// The cells of an open row stay in use while the row is open, also while they are scrolled out of view,
+    /// so the reuse queue must not hand one of them out for another row. The dequeue that takes an index path
+    /// comes through here too.
+    open override func dequeueReusableCell(withIdentifier identifier: String) -> UITableViewCell? {
+        while let cell = super.dequeueReusableCell(withIdentifier: identifier) {
+            if !expandableProcessor.holds(cell) { return cell }
+        }
+        return nil
+    }
+
     open override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
         if newWindow == nil && self.autoReleaseDelegate {
