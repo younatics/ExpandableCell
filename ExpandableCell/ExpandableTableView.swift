@@ -11,12 +11,13 @@ import UIKit
 open class ExpandableTableView: UITableView {
     public var animation: UITableView.RowAnimation = .top
     public var expansionStyle: ExpandableTableView.ExpansionStyle = .multi
-    public var autoReleaseDelegate: Bool = true
+    /// Drops `expandableDelegate` when the table leaves its window. Off by default: the delegate is held weakly, so no cycle needs breaking.
+    public var autoReleaseDelegate: Bool = false
     public var autoRemoveSelection: Bool = true
     fileprivate var expandableProcessor = ExpandableProcessor()
     fileprivate var formerIndexPath: IndexPath?
 
-    public var expandableDelegate: ExpandableDelegate? {
+    public weak var expandableDelegate: ExpandableDelegate? {
         didSet {
             self.dataSource = self
             self.delegate = self
@@ -118,18 +119,29 @@ extension ExpandableTableView: UITableViewDataSource, UITableViewDelegate {
         guard expandableProcessor.insert(indexPath: indexPath, expandedCells: expandedCells, expandedHeights: expandedHeights, isExpandCellSelectable: isSelectable) else { return }
         
         self.insertRows(at: expandableProcessor.indexPathsWhere(indexPath: indexPath), with: animation)
-        guard let cell = self.cellForRow(at: indexPath) as? ExpandableCell else { return }
-        cell.open()
+        (self.cellForRow(at: indexPath) as? ExpandableCell)?.open()
+        delegate.expandableTableView(self, didOpenRowAt: indexPath)
     }
     
     private func close(indexPath: IndexPath) {
         expandableProcessor.delete(indexPath: indexPath)
         guard let indexPaths = closeIndexPaths(indexPath: indexPath) else { return }
         self.deleteRows(at: indexPaths, with: animation)
-        
-        guard let cell = self.cellForRow(at: indexPath) as? ExpandableCell else { return }
-        cell.close()
+        (self.cellForRow(at: indexPath) as? ExpandableCell)?.close()
+        notifyClosed([indexPath], removed: indexPaths)
+    }
 
+    /// Reports each closed row at the position it has once the `removed` rows are gone.
+    private func notifyClosed(_ parents: [IndexPath], removed: [IndexPath]) {
+        for parent in parents {
+            let above = removed.filter { $0.section == parent.section && $0.row < parent.row }.count
+            expandableDelegate?.expandableTableView(self, didCloseRowAt: IndexPath(row: parent.row - above, section: parent.section))
+        }
+    }
+
+    /// The data-source index path of a row, with the expanded rows above it left out.
+    public func originalIndexPath(for indexPath: IndexPath) -> IndexPath {
+        return expandableProcessor.original(indexPath: indexPath)
     }
     
     private func closeIndexPaths(indexPath: IndexPath) -> [IndexPath]? {
@@ -323,6 +335,7 @@ extension ExpandableTableView {
         }
         
         self.deleteRows(at: expandedIndexPaths, with: animation)
+        notifyClosed(indexPaths, removed: expandedIndexPaths)
         return indexPaths
     }
     
@@ -335,11 +348,12 @@ extension ExpandableTableView {
     
     open override func reloadData() {
         if let delegate = expandableDelegate {
-            for i in 0..<expandableProcessor.expandableDatasPerSection.count {
-                guard var expandableDatas = expandableProcessor.expandableDatasPerSection[i] else { continue }
+            // Ask again for the cells of every open row, so reloaded data reaches them too.
+            for (section, expandableDatas) in expandableProcessor.expandableDatasPerSection {
                 for j in 0..<expandableDatas.count {
-                    guard let cells = delegate.expandableTableView(self, expandedCellsForRowAt: expandableDatas[j].originalIndexPath) else { return }
-                    expandableDatas[j].expandedCells = cells
+                    guard let cells = delegate.expandableTableView(self, expandedCellsForRowAt: expandableDatas[j].originalIndexPath),
+                        cells.count == expandableDatas[j].expandedCells.count else { continue }
+                    expandableProcessor.expandableDatasPerSection[section]?[j].expandedCells = cells
                 }
             }
         }
@@ -358,6 +372,7 @@ extension ExpandableTableView {
         }
 
         self.deleteRows(at: expandedIndexPaths, with: animation)
+        notifyClosed(indexPaths, removed: expandedIndexPaths)
         return indexPaths
     }
     

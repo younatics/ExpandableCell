@@ -23,6 +23,18 @@ let package = Package(
             swiftSettings: [
                 .swiftLanguageMode(.v6)
             ]
+        ),
+        .testTarget(
+            name: "ExpandableCellTests",
+            dependencies: ["ExpandableCell"],
+            path: "ExpandableCellTests",
+            exclude: [
+                "ExpandableCellTests-Bridging-Header.h",
+                "Info.plist"
+            ],
+            swiftSettings: [
+                .swiftLanguageMode(.v6)
+            ]
         )
     ]
 )

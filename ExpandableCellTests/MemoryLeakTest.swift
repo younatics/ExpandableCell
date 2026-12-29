@@ -19,16 +19,16 @@ import UIKit
 @MainActor
 class MemoryLeakTest: XCTestCase {
 
-    func testLeavingWindowReleasesDelegateByDefault() {
+    func testLeavingWindowKeepsDelegateByDefault() {
         let tableView = ExpandableTableView()
         let delegate = StubExpandableDelegate()
         tableView.expandableDelegate = delegate
-        XCTAssertNotNil(tableView.expandableDelegate)
 
-        // Simulate the table view being removed from the window hierarchy.
+        // A pushed view controller takes the table out of its window; coming back must find it working.
         tableView.willMove(toWindow: nil)
+        tableView.willMove(toWindow: UIWindow())
 
-        XCTAssertNil(tableView.expandableDelegate, "autoReleaseDelegate should nil the delegate on window removal")
+        XCTAssertNotNil(tableView.expandableDelegate)
     }
 
     func testMovingToWindowKeepsDelegate() {
@@ -42,29 +42,87 @@ class MemoryLeakTest: XCTestCase {
         XCTAssertNotNil(tableView.expandableDelegate)
     }
 
-    func testAutoReleaseDelegateDisabledKeepsDelegate() {
+    func testAutoReleaseDelegateEnabledDropsDelegateOnWindowRemoval() {
         let tableView = ExpandableTableView()
-        tableView.autoReleaseDelegate = false
+        tableView.autoReleaseDelegate = true
         let delegate = StubExpandableDelegate()
         tableView.expandableDelegate = delegate
 
         tableView.willMove(toWindow: nil)
 
-        XCTAssertNotNil(tableView.expandableDelegate, "delegate must survive window removal when autoReleaseDelegate is off")
+        XCTAssertNil(tableView.expandableDelegate)
     }
 
-    func testDelegateIsHeldWeaklyElsewhereAndDeallocates() {
+    func testTableViewDoesNotRetainDelegate() {
+        let tableView = ExpandableTableView()
         weak var weakDelegate: StubExpandableDelegate?
         autoreleasepool {
-            let tableView = ExpandableTableView()
             let delegate = StubExpandableDelegate()
             weakDelegate = delegate
             tableView.expandableDelegate = delegate
-            tableView.willMove(toWindow: nil)
         }
-        // Once the table view released it and the local ref is gone, nothing
-        // should keep the delegate alive.
         XCTAssertNil(weakDelegate)
+    }
+
+    func testRowsAreHighlightableUnlessDelegateSaysOtherwise() {
+        let tableView = ExpandableTableView()
+        let delegate = StubExpandableDelegate()
+        tableView.expandableDelegate = delegate
+
+        // UIKit never selects a row that refuses highlighting, so a `false` default made every row dead to taps.
+        XCTAssertTrue(tableView.tableView(tableView, shouldHighlightRowAt: IndexPath(row: 0, section: 0)))
+    }
+
+    func testOpenAndCloseAreReportedWithTheRowPosition() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
+        let tableView = ExpandableTableView(frame: window.bounds)
+        window.addSubview(tableView)
+        let delegate = StubExpandableDelegate()
+        delegate.rows = 3
+        delegate.expandedCount = 2
+        tableView.expandableDelegate = delegate
+        tableView.reloadData()
+        tableView.layoutIfNeeded()
+
+        tableView.tableView(tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+        XCTAssertEqual(delegate.opened, [IndexPath(row: 0, section: 0)])
+        XCTAssertEqual(tableView.numberOfRows(inSection: 0), 5)
+
+        // Data row 1 now sits below the two expanded rows.
+        tableView.layoutIfNeeded()
+        XCTAssertEqual(tableView.originalIndexPath(for: IndexPath(row: 3, section: 0)), IndexPath(row: 1, section: 0))
+        tableView.tableView(tableView, didSelectRowAt: IndexPath(row: 3, section: 0))
+        XCTAssertEqual(delegate.opened.last, IndexPath(row: 3, section: 0))
+
+        tableView.closeAll()
+        XCTAssertEqual(Set(delegate.closed), [IndexPath(row: 0, section: 0), IndexPath(row: 1, section: 0)])
+        XCTAssertEqual(tableView.numberOfRows(inSection: 0), 3)
+
+        tableView.layoutIfNeeded()
+        tableView.tableView(tableView, didSelectRowAt: IndexPath(row: 2, section: 0))
+        tableView.tableView(tableView, didSelectRowAt: IndexPath(row: 2, section: 0))
+        XCTAssertEqual(delegate.closed.last, IndexPath(row: 2, section: 0))
+        XCTAssertEqual(delegate.closed.count, 3)
+    }
+
+    func testReloadDataRefreshesTheCellsOfOpenRows() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
+        let tableView = ExpandableTableView(frame: window.bounds)
+        window.addSubview(tableView)
+        let delegate = StubExpandableDelegate()
+        delegate.rows = 2
+        delegate.expandedCount = 1
+        tableView.expandableDelegate = delegate
+        tableView.reloadData()
+        tableView.layoutIfNeeded()
+        tableView.tableView(tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+        let before = tableView.tableView(tableView, cellForRowAt: IndexPath(row: 1, section: 0))
+
+        tableView.reloadData()
+
+        let after = tableView.tableView(tableView, cellForRowAt: IndexPath(row: 1, section: 0))
+        XCTAssertFalse(before === after)
+        XCTAssertTrue(after === delegate.lastExpandedCells.first)
     }
 }
 
@@ -76,8 +134,26 @@ private final class StubExpandableDelegate: NSObject, ExpandableDelegate {
         UITableViewCell()
     }
 
+    var rows = 0
+    var expandedCount = 0
+    var opened = [IndexPath]()
+    var closed = [IndexPath]()
+    var lastExpandedCells = [UITableViewCell]()
+
+    func numberOfSections(in expandableTableView: ExpandableTableView) -> Int {
+        1
+    }
+
     func expandableTableView(_ expandableTableView: ExpandableTableView, numberOfRowsInSection section: Int) -> Int {
-        0
+        rows
+    }
+
+    func expandableTableView(_ expandableTableView: UITableView, didOpenRowAt indexPath: IndexPath) {
+        opened.append(indexPath)
+    }
+
+    func expandableTableView(_ expandableTableView: UITableView, didCloseRowAt indexPath: IndexPath) {
+        closed.append(indexPath)
     }
 
     func expandableTableView(_ expandableTableView: ExpandableTableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
@@ -85,10 +161,12 @@ private final class StubExpandableDelegate: NSObject, ExpandableDelegate {
     }
 
     func expandableTableView(_ expandableTableView: ExpandableTableView, expandedCellsForRowAt indexPath: IndexPath) -> [UITableViewCell]? {
-        nil
+        guard expandedCount > 0 else { return nil }
+        lastExpandedCells = (0..<expandedCount).map { _ in UITableViewCell() }
+        return lastExpandedCells
     }
 
     func expandableTableView(_ expandableTableView: ExpandableTableView, heightsForExpandedRowAt indexPath: IndexPath) -> [CGFloat]? {
-        nil
+        expandedCount > 0 ? Array(repeating: 44, count: expandedCount) : nil
     }
 }

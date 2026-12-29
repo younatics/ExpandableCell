@@ -56,6 +56,10 @@ public protocol ExpandableDelegate: UIScrollViewDelegate {
 
     func expandableTableView(_ expandableTableView: UITableView, didUnhighlightRowAt indexPath: IndexPath)
 
+    /// Called after the rows under `indexPath` were inserted. `indexPath` is the row's position in the table.
+    func expandableTableView(_ expandableTableView: UITableView, didOpenRowAt indexPath: IndexPath)
+
+    /// Called after the rows under `indexPath` were removed. `indexPath` is the row's position once they are gone.
     func expandableTableView(_ expandableTableView: UITableView, didCloseRowAt indexPath: IndexPath)
 }
 
@@ -93,10 +97,11 @@ public extension ExpandableDelegate {
 
     func expandableTableView(_ expandableTableView: ExpandableTableView, willDisplayFooterView view: UIView, forSection section: Int) { }
 
-    func expandableTableView(_ expandableTableView: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool { return false }
+    func expandableTableView(_ expandableTableView: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool { return true }
 
     func expandableTableView(_ expandableTableView: UITableView, didHighlightRowAt indexPath: IndexPath) { }
 
     func expandableTableView(_ expandableTableView: UITableView, didUnhighlightRowAt indexPath: IndexPath) { }
+    func expandableTableView(_ expandableTableView: UITableView, didOpenRowAt indexPath: IndexPath) { }
     func expandableTableView(_ expandableTableView: UITableView, didCloseRowAt indexPath: IndexPath) { }
 }

@@ -61,7 +61,7 @@ open class ExpandableCell: UITableViewCell {
         }
     }
     
-    func open() {
+    open func open() {
         self.isOpen = true
         self.initialExpansionAllowed = false
         if highlightAnimation == .animated {
@@ -71,7 +71,7 @@ open class ExpandableCell: UITableViewCell {
         }
     }
     
-    func close() {
+    open func close() {
         self.isOpen = false
         if highlightAnimation == .animated {
             UIView.animate(withDuration: 0.3) {[weak self] in
